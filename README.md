@@ -117,3 +117,214 @@ You must write SQL queries to address the scenarios listed below. For each query
 * Pay close attention to applying the appropriate data types and constraints when creating your tables.
 * You may use DBeaver or SQL*Plus to handle the `.csv` data imports into Oracle XE.
 * Thoroughly test each query and document both the SQL statement and its resulting output in your submission.
+
+---
+
+## 🐳 Docker Setup — Oracle XE 21c
+
+This section covers the **Docker Compose & Reproducibility** and **Automated Database Seeding** bonus tasks.
+
+### Prerequisites
+
+| Tool | Version | Download |
+|------|---------|----------|
+| Docker Desktop | ≥ 4.x | https://www.docker.com/products/docker-desktop/ |
+| Docker Compose | ≥ 2.x (bundled with Desktop) | — |
+| DBeaver Community | ≥ 23.x | https://dbeaver.io/ |
+| Oracle Container Registry Account | free | https://container-registry.oracle.com |
+
+---
+
+### Step 1 — Authenticate with Oracle Container Registry
+
+Oracle's official images require a (free) login before the first pull.
+
+```bash
+docker login container-registry.oracle.com
+```
+
+Enter your Oracle account credentials when prompted.
+You only need to do this **once** per machine.
+
+---
+
+### Step 2 — Clone / open the project
+
+```bash
+git clone https://github.com/<your-username>/telco-project.git
+cd telco-project
+```
+
+Expected directory structure:
+
+```
+telco-project/
+├── docker-compose.yml
+├── init-scripts/
+│   └── 00_example_seed.sql   ← rename / replace with your scripts
+├── CUSTOMERS.csv
+├── MONTHLY_STATS.csv
+├── TARIFFS.csv
+└── README.md
+```
+
+---
+
+### Step 3 — Add your SQL scripts to `init-scripts/`
+
+Place your `TABLE_CREATION_SCRIPTS.sql` (and any seed files) inside the `init-scripts/` folder.
+Files are executed **in alphabetical order**, so use a numeric prefix to control the sequence:
+
+```
+init-scripts/
+├── 00_table_creation.sql   ← DDL (CREATE TABLE …)
+├── 01_seed_tariffs.sql     ← DML (INSERT INTO …)
+└── 02_seed_customers.sql
+```
+
+> **Important:** scripts run as the `SYSTEM` user in the `XE` database (CDB root).
+> Connect to the `XEPDB1` pluggable database inside your scripts if you want data in the PDB:
+> ```sql
+> ALTER SESSION SET CONTAINER = XEPDB1;
+> ```
+
+---
+
+### Step 4 — Start the container
+
+```bash
+docker compose up -d
+```
+
+The **first boot** takes approximately **3–5 minutes** while Oracle initialises the database files.
+Track progress with:
+
+```bash
+docker compose logs -f oracle-xe
+```
+
+You will see the message below when the database is ready:
+
+```
+DATABASE IS READY TO USE!
+```
+
+---
+
+### Step 5 — Verify the seed scripts ran
+
+```bash
+docker exec -it oracle-xe-21c sqlplus system/OracleXE_2024!@//localhost:1521/XE
+```
+
+Inside SQL*Plus:
+
+```sql
+SELECT * FROM seed_test;
+-- Expected: 1 row — "Seed executed successfully"
+EXIT;
+```
+
+---
+
+### Step 6 — Stop / remove the container
+
+```bash
+# Stop (data is preserved in the named volume)
+docker compose down
+
+# Stop AND delete all data (full reset)
+docker compose down -v
+```
+
+---
+
+## 🔌 Connecting via DBeaver
+
+### Step 1 — Create a new connection
+
+1. Open **DBeaver**.
+2. Click **Database → New Database Connection** (or press `Ctrl/Cmd + Shift + N`).
+3. Select **Oracle** from the driver list and click **Next**.
+
+---
+
+### Step 2 — Fill in the connection details
+
+| Field | Value |
+|-------|-------|
+| **Connection Type** | Basic |
+| **Host** | `localhost` |
+| **Port** | `1521` |
+| **Database / SID** | `XE` |
+| **Authentication** | Database Native |
+| **Username** | `system` |
+| **Password** | `OracleXE_2024!` |
+
+> **Tip — SID vs Service Name:**
+> In the *Connection Type* dropdown, choose **SID** and enter `XE`.
+> Alternatively, use **Service Name** = `XEPDB1` to connect directly to the pluggable database.
+
+---
+
+### Step 3 — Download / install the Oracle JDBC driver
+
+If DBeaver prompts you to install the driver:
+
+1. Click **Download** in the driver-installation dialog.
+2. DBeaver downloads the `ojdbc11.jar` automatically — no manual steps needed.
+
+---
+
+### Step 4 — Test the connection
+
+Click **Test Connection …**
+
+A green ✅ *"Connected"* badge confirms everything is working.
+Click **Finish** to save the connection.
+
+---
+
+### Step 5 — Browse your schemas
+
+In the **Database Navigator** panel (left sidebar):
+
+```
+localhost (Oracle XE)
+ └── XE
+      └── System Schemas
+           └── SYSTEM
+                └── Tables
+                     └── SEED_TEST   ← confirms auto-seeding worked
+```
+
+You can now run SQL scripts, import CSVs, and explore data through DBeaver's GUI.
+
+---
+
+### Connection Credentials Reference
+
+```
+Host     : localhost
+Port     : 1521
+SID      : XE
+Service  : XEPDB1   (pluggable database — preferred for new objects)
+Username : system
+Password : OracleXE_2024!
+```
+
+> **Security note:** The password above is for local development only.
+> Never use default credentials in a production or shared environment.
+
+---
+
+### Useful Docker Commands Cheat-Sheet
+
+| Action | Command |
+|--------|---------|
+| Start in background | `docker compose up -d` |
+| View live logs | `docker compose logs -f oracle-xe` |
+| Open SQL*Plus shell | `docker exec -it oracle-xe-21c sqlplus system/OracleXE_2024!@//localhost:1521/XE` |
+| Stop container | `docker compose down` |
+| Full reset (delete data) | `docker compose down -v` |
+| Check health status | `docker inspect --format='{{.State.Health.Status}}' oracle-xe-21c` |

@@ -1,0 +1,53 @@
+
+# ============================================================
+#  Oracle Database 21c XE — Docker Compose
+#  Image source : gvenzl/oracle-xe (community image, no login required)
+#  Docker Hub   : https://hub.docker.com/r/gvenzl/oracle-xe
+#
+#  No docker login needed — just run: docker compose up -d
+# ============================================================
+
+services:
+  oracle-xe:
+    image: gvenzl/oracle-xe:21-slim
+    container_name: oracle-xe-21c
+    restart: unless-stopped
+
+    # ── Ports ───────────────────────────────────────────────
+    ports:
+      - "1521:1521"   # Oracle TNS / SQL*Net listener
+      - "5500:5500"   # Oracle EM Express (optional web console)
+
+    # ── Environment ─────────────────────────────────────────
+    environment:
+      # Password for SYS, SYSTEM, and PDBADMIN accounts
+      # NOTE: gvenzl image uses ORACLE_PASSWORD (not ORACLE_PWD)
+      ORACLE_PASSWORD: "OracleXE_2024!"
+      # Optional: set the character set (AL32UTF8 is the default)
+      ORACLE_CHARACTERSET: "AL32UTF8"
+
+    # ── Volumes ─────────────────────────────────────────────
+    volumes:
+      # Named volume — persists database files across container restarts
+      - oracle_data:/opt/oracle/oradata
+
+      # Bind-mount — every *.sql file placed here is executed
+      # automatically after the database initialises for the first time.
+      # Files are executed in alphabetical order (00_, 01_, 02_, ...).
+      - ./init-scripts:/opt/oracle/scripts/startup
+
+    # ── Health-check ────────────────────────────────────────
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - |
+          echo "SELECT 1 FROM DUAL;" | sqlplus -s system/$${ORACLE_PWD}@//localhost:1521/XE
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 120s   # XE needs ~2 min on first boot
+
+# ── Named Volumes ────────────────────────────────────────────
+volumes:
+  oracle_data:
+    driver: local
